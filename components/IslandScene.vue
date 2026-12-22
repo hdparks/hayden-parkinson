@@ -45,7 +45,6 @@ onMounted(async () => {
     vertexShader: `
       uniform float uTime;
       varying vec3 vWorld;
-      varying vec2 vGround;
       varying vec3 vNormal;
       void gerstner(inout vec3 p, inout vec3 dx, inout vec3 dz, vec2 origin,
                     vec2 dir, float length, float amplitude, float q) {
@@ -60,11 +59,11 @@ onMounted(async () => {
       void main() {
         vec3 p = position;
         vec3 dx = vec3(1., 0., 0.), dz = vec3(0., 0., 1.);
-        vGround = p.xz;
-        gerstner(p, dx, dz, vGround, normalize(vec2(.92,.38)), 4.1, .056, .42);
-        gerstner(p, dx, dz, vGround, normalize(vec2(-.30,.94)), 2.6, .028, .39);
-        gerstner(p, dx, dz, vGround, normalize(vec2(.81,-.59)), 1.36, .014, .34);
-        gerstner(p, dx, dz, vGround, normalize(vec2(.23,.97)), .81, .009, .29);
+        vec2 ground = p.xz;
+        gerstner(p, dx, dz, ground, normalize(vec2(.92,.38)), 4.1, .056, .42);
+        gerstner(p, dx, dz, ground, normalize(vec2(-.30,.94)), 2.6, .028, .39);
+        gerstner(p, dx, dz, ground, normalize(vec2(.81,-.59)), 1.36, .014, .34);
+        gerstner(p, dx, dz, ground, normalize(vec2(.23,.97)), .81, .009, .29);
         vNormal = normalize(cross(dz, dx));
         vWorld = p;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.);
@@ -73,8 +72,22 @@ onMounted(async () => {
     fragmentShader: `
       uniform float uTime;
       varying vec3 vWorld;
-      varying vec2 vGround;
       varying vec3 vNormal;
+      float hashCell(vec2 p) {
+        vec3 q = fract(vec3(p.xyx) * vec3(.1031, .1030, .0973));
+        q += dot(q, q.yzx + 33.33);
+        return fract((q.x + q.y) * q.z);
+      }
+      float waterNoise(vec2 p) {
+        vec2 cell = floor(p);
+        vec2 f = fract(p);
+        vec2 weight = f * f * (3. - 2. * f);
+        float bottom = mix(hashCell(cell), hashCell(cell + vec2(1., 0.)), weight.x);
+        float top = mix(hashCell(cell + vec2(0., 1.)), hashCell(cell + 1.), weight.x);
+        // Fade detail as its cells approach pixel size in the distance.
+        float detail = 1. - smoothstep(.28, .95, length(fwidth(p)));
+        return mix(.5, mix(bottom, top, weight.y), detail);
+      }
       float ridge(float v, float width) {
         return 1. - smoothstep(0., width, abs(v));
       }
@@ -87,15 +100,23 @@ onMounted(async () => {
         vec3 color = mix(vec3(.062,.49,.36), vec3(.009,.28,.295), smoothstep(0., .78, depth));
         color = mix(color, vec3(.006,.085,.121), smoothstep(.53, 4.6, depth));
 
-        vec3 n = normalize(vNormal);
+        vec2 drift = vec2(.045, -.028) * uTime;
+        float broad = waterNoise(p * .34 + drift);
+        float fine = waterNoise(vec2(p.x + p.y * .67, p.y - p.x * .41) * 1.64 - drift);
+        float tint = (broad - .5) * .14 + (fine - .5) * .07;
+        color *= 1. + tint;
+
+        // Regular wave slopes read as a grid when they dominate the water color.
+        float nearWater = 1. - smoothstep(.15, 2.7, depth);
+        vec3 n = normalize(mix(vec3(0., 1., 0.), vNormal, mix(.19, .72, nearWater)));
         vec3 viewDir = normalize(cameraPosition - vWorld);
         float glint = pow(max(0., dot(n, normalize(viewDir + normalize(vec3(-.56,.69,.48))))), 55.);
         float light = dot(n, normalize(vec3(-.68,.38,.22))) - .36;
-        color *= 1. + light * 2.7;
-        color += vec3(.31,.66,.59) * glint * .37;
-        float pattern = sin(p.x*12. + sin(p.y*7. - uTime*.55)*1.5) *
-                        sin(p.y*13. - p.x*5. + sin(p.x*4.7 + uTime*.63));
-        color += vec3(.12,.30,.22) * smoothstep(.55,.98,pattern) * (1.-smoothstep(0.,.31,depth)) * .34;
+        color *= 1. + light * mix(.76, 1.9, nearWater);
+        color += vec3(.31,.66,.59) * glint * mix(.13, .34, nearWater) * mix(.58, 1., fine);
+        vec2 shimmerUV = p * 9. + vec2(broad, fine) * 2.6 + drift * 4.;
+        float shimmer = waterNoise(shimmerUV);
+        color += vec3(.12,.30,.22) * smoothstep(.58,.9,shimmer) * (1.-smoothstep(0.,.31,depth)) * .24;
         float wobble = .014*sin(18.*a + uTime*1.3) + .009*sin(37.*a - uTime*.9);
         float wash = ridge(shore - .021 - vWorld.y*.24 + wobble, .032);
         float incoming = 0.;

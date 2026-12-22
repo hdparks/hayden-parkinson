@@ -1,12 +1,31 @@
 <script setup>
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import CycleTimePost from './CycleTimePost.vue'
+import { createMessageBottle } from '../utils/messageBottle.js'
+import { gerstnerCalls } from '../utils/oceanWaves.js'
 
 const props = defineProps({ paused: Boolean })
 const emit = defineEmits(['unavailable'])
 const host = ref(null)
-const modelUrl = `${useRuntimeConfig().app.baseURL}models/island.glb`
+const modelBase = `${useRuntimeConfig().app.baseURL}models/`
+const bottleButton = ref(null)
+const bottlePosition = ref(null)
+const reader = ref(null)
+const pageOpened = ref(false)
+let messageBottle
 let dispose
+
+function openMessage() {
+  reader.value.showModal()
+  messageBottle.open()
+}
+
+function closeMessage() {
+  pageOpened.value = false
+  messageBottle?.close()
+  bottleButton.value?.focus()
+}
 
 onMounted(async () => {
   let renderer
@@ -21,6 +40,7 @@ onMounted(async () => {
   scene.background = new THREE.Color(0x123f50)
   const camera = new THREE.PerspectiveCamera(34, 1, .1, 170)
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75))
+  renderer.transmissionResolutionScale = .55
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = THREE.PCFSoftShadowMap
   renderer.toneMapping = THREE.ACESFilmicToneMapping
@@ -60,10 +80,7 @@ onMounted(async () => {
         vec3 p = position;
         vec3 dx = vec3(1., 0., 0.), dz = vec3(0., 0., 1.);
         vec2 ground = p.xz;
-        gerstner(p, dx, dz, ground, normalize(vec2(.92,.38)), 4.1, .056, .42);
-        gerstner(p, dx, dz, ground, normalize(vec2(-.30,.94)), 2.6, .028, .39);
-        gerstner(p, dx, dz, ground, normalize(vec2(.81,-.59)), 1.36, .014, .34);
-        gerstner(p, dx, dz, ground, normalize(vec2(.23,.97)), .81, .009, .29);
+        ${gerstnerCalls}
         vNormal = normalize(cross(dz, dx));
         vWorld = p;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.);
@@ -146,12 +163,13 @@ onMounted(async () => {
     camera.setViewOffset(width, height, mobile ? 0 : -width * .155, mobile ? height * .085 : -height * .025, width, height)
     camera.updateProjectionMatrix()
     renderer.setSize(width, height)
+    messageBottle?.resize(width, height)
   }
   const observer = new ResizeObserver(resize)
   observer.observe(host.value)
   resize()
 
-  let model, palm, crown, frame, stopped = false
+  let model, bottleAssets, palm, crown, frame, stopped = false
   let motionTime = 1.65
   let previous = performance.now()
   const render = (now) => {
@@ -166,7 +184,9 @@ onMounted(async () => {
         if (frond.name.startsWith('Frond')) frond.rotation.x = Math.sin(motionTime * 1.75 + index * .54) * .042
       })
     }
+    messageBottle?.float(motionTime)
     renderer.render(scene, camera)
+    messageBottle?.draw(now, props.paused)
     frame = requestAnimationFrame(render)
   }
 
@@ -179,6 +199,8 @@ onMounted(async () => {
     cancelAnimationFrame(frame)
     observer.disconnect()
     releaseModel(model)
+    messageBottle?.dispose()
+    bottleAssets?.forEach(releaseModel)
     sun.shadow.dispose()
     waterGeometry.dispose()
     waterMaterial.dispose()
@@ -186,8 +208,9 @@ onMounted(async () => {
     renderer.domElement.remove()
   }
 
+  const loader = new GLTFLoader()
   try {
-    const { scene: loaded } = await new GLTFLoader().loadAsync(modelUrl)
+    const { scene: loaded } = await loader.loadAsync(modelBase + 'island.glb')
     if (stopped) {
       releaseModel(loaded)
       return
@@ -209,6 +232,38 @@ onMounted(async () => {
       dispose()
       emit('unavailable')
     }
+    return
+  }
+
+  try {
+    const { scene: assets } = await loader.loadAsync(modelBase + 'bottle.glb')
+    if (stopped) {
+      releaseModel(assets)
+      return
+    }
+    // Keep ownership of the exported nodes after attaching them to the scene.
+    bottleAssets = assets.children.slice()
+    messageBottle = createMessageBottle({
+      assets, scene, camera, renderer,
+      getReader: () => reader.value,
+      getPageBounds: () => {
+        const page = reader.value.getBoundingClientRect()
+        const canvas = host.value.getBoundingClientRect()
+        return {
+          width: page.width,
+          x: page.left + page.width / 2 - canvas.left,
+          y: page.top + page.height / 2 - canvas.top,
+        }
+      },
+      onPosition: ({ x, y }) => {
+        if (bottleButton.value) bottleButton.value.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`
+        else if (!bottlePosition.value) bottlePosition.value = { x, y }
+      },
+      onOpened: () => { pageOpened.value = true },
+    })
+    resize()
+  } catch (error) {
+    if (!stopped) console.error('Message bottle could not load', error)
   }
 })
 
@@ -217,6 +272,17 @@ onBeforeUnmount(() => dispose?.())
 
 <template>
   <div ref="host" class="scene-canvas" aria-hidden="true" />
+  <button v-if="bottlePosition" ref="bottleButton" type="button" class="bottle-button"
+    :style="{ transform: `translate(${bottlePosition.x}px, ${bottlePosition.y}px) translate(-50%, -50%)` }"
+    aria-label="Open message" aria-haspopup="dialog" @click="openMessage" />
+
+  <dialog ref="reader" class="message-reader" aria-label="Message in a bottle" @close="closeMessage">
+    <button class="reader-close" type="button" aria-label="Close message" autofocus @click="reader.close()">×</button>
+    <article class="message-article" :class="{ 'message-pending': !pageOpened }" tabindex="0">
+      <p class="message-label">Message in a bottle</p>
+      <CycleTimePost />
+    </article>
+  </dialog>
 </template>
 
 <style scoped>
@@ -224,9 +290,80 @@ onBeforeUnmount(() => dispose?.())
   position: absolute;
   inset: 0;
 }
+.scene-canvas:has(~ .message-reader[open]) { z-index: 2; }
 .scene-canvas :deep(canvas) {
   display: block;
   width: 100%;
   height: 100%;
+}
+.bottle-button {
+  position: absolute;
+  z-index: 1;
+  width: clamp(58px, 10svh, 96px);
+  height: 44px;
+  top: 0;
+  left: 0;
+  border-radius: 45%;
+  cursor: pointer;
+}
+.message-reader {
+  position: fixed;
+  inset: 0;
+  width: min(88vw, 540px, 66svh);
+  max-width: none;
+  max-height: none;
+  aspect-ratio: 4 / 5;
+  margin: auto;
+  padding: 0;
+  overflow: visible;
+  border: 0;
+  background: transparent;
+  color: #362410;
+  container-type: inline-size;
+}
+.message-reader::backdrop { background: transparent; }
+.reader-close {
+  position: absolute;
+  z-index: 1;
+  top: .5rem;
+  right: .5rem;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border: 1px solid #ffebc17a;
+  border-radius: 50%;
+  background: #173439;
+  color: #fff2d5;
+  font: 26px/1 Georgia, serif;
+}
+.message-article {
+  position: absolute;
+  inset: 10% 9%;
+  padding: 6% 3%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  font: 4.6cqw/1.55 Georgia, serif;
+}
+.message-pending { visibility: hidden; }
+.message-label {
+  margin: 0 0 3.5cqw;
+  font: 600 2.2cqw/1.4 Arial, sans-serif;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+}
+.message-article :deep(h2) {
+  margin: 0 0 3.3cqw;
+  font: 400 10cqw/1 Baskerville, Georgia, serif;
+}
+.message-article :deep(h3) {
+  margin: .95em 0 .45em;
+  font: 600 1.2em/1.2 Baskerville, Georgia, serif;
+}
+.message-article :deep(p:not(.message-label)) { margin: 0 0 .8em; }
+.message-article :deep(a) { color: inherit; text-decoration: underline; }
+.bottle-button:focus-visible, .reader-close:focus-visible {
+  outline: 2px solid #fff0b6;
+  outline-offset: 3px;
 }
 </style>

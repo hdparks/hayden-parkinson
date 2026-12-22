@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 
 const props = defineProps({ paused: Boolean })
-const emit = defineEmits(['ready', 'unavailable'])
+const emit = defineEmits(['unavailable'])
 const host = ref(null)
 const modelUrl = `${useRuntimeConfig().app.baseURL}models/island.glb`
 let dispose
@@ -203,7 +203,6 @@ onMounted(async () => {
     })
     scene.add(model)
     render(performance.now())
-    emit('ready')
   } catch (error) {
     if (!stopped) {
       console.error('Island scene could not load', error)

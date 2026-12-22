@@ -1,19 +1,16 @@
 <script setup>
 useSeoMeta({
   title: 'Hayden Parkinson',
-  description: 'Hayden Parkinson, software developer in Boise, Idaho.',
+  description: 'Hayden Parkinson, Senior Software Engineer in Boise, Idaho.',
 })
 
 const homeUrl = useRuntimeConfig().app.baseURL
-const paused = ref(false)
-const sceneReady = ref(false)
+const prefersReducedMotion = ref(true)
 const unavailable = ref(false)
-const hasMotionPreference = ref(false)
 let motionPreference
 
 const syncMotionPreference = () => {
-  paused.value = motionPreference.matches
-  hasMotionPreference.value = true
+  prefersReducedMotion.value = motionPreference.matches
 }
 onMounted(() => {
   motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -26,8 +23,7 @@ onBeforeUnmount(() => motionPreference?.removeEventListener('change', syncMotion
 <template>
   <main class="home">
     <ClientOnly>
-      <IslandScene :paused="paused || !hasMotionPreference"
-        @ready="sceneReady = true" @unavailable="unavailable = true" />
+      <IslandScene :paused="prefersReducedMotion" @unavailable="unavailable = true" />
     </ClientOnly>
     <div class="shade" aria-hidden="true" />
 
@@ -40,17 +36,11 @@ onBeforeUnmount(() => motionPreference?.removeEventListener('change', syncMotion
 
     <section class="intro" aria-labelledby="name">
       <p class="location"><span aria-hidden="true" /> BOISE, IDAHO</p>
-      <h1 id="name">Hayden<br><em>Parkinson.</em></h1>
-      <p class="role">Software developer</p>
+      <h1 id="name">Hayden<br>Parkinson.</h1>
+      <p class="role">Senior Software Engineer</p>
     </section>
 
-    <footer class="scene-controls">
-      <p v-if="unavailable" role="status">3D scene unavailable</p>
-      <button v-if="sceneReady" type="button" @click="paused = !paused">
-        <span class="player-icon" aria-hidden="true">{{ paused ? '▶' : 'Ⅱ' }}</span>
-        {{ paused ? 'Play scene' : 'Pause scene' }}
-      </button>
-    </footer>
+    <p v-if="unavailable" class="scene-status" role="status">3D scene unavailable</p>
   </main>
 </template>
 
@@ -89,7 +79,7 @@ body { margin: 0; }
   letter-spacing: -.10em;
 }
 .monogram span { color: #e8c98a; }
-.external, .scene-controls {
+.external, .scene-status {
   font-size: 12px;
   letter-spacing: .13em;
   text-transform: uppercase;
@@ -121,26 +111,14 @@ body { margin: 0; }
   letter-spacing: -.062em;
   margin: 0;
 }
-.intro em { font-weight: 400; }
 .role { margin: 32px 0 0; color: #c6d4cc; font-size: 16px; letter-spacing: .025em; }
-.scene-controls {
+.scene-status {
   position: absolute;
   bottom: clamp(22px, 5vh, 48px);
   right: 5.6%;
   color: #e1ece3;
 }
-.scene-controls button { display: flex; align-items: center; gap: 11px; min-height: 44px; text-transform: inherit; }
-.player-icon {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border: 1px solid #e1ece366;
-  border-radius: 50%;
-  font-size: 12px;
-  letter-spacing: 0;
-}
-a:focus-visible, button:focus-visible { outline: 2px solid #f1d193; outline-offset: 6px; }
+a:focus-visible { outline: 2px solid #f1d193; outline-offset: 6px; }
 @media (max-width: 759px) {
   .home { min-height: 590px; }
   .shade {

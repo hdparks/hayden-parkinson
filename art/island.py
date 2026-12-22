@@ -68,10 +68,26 @@ for face in beach.data.polygons:
     ring = face.index//segments
     face.material_index = 3 if ring < 5 else 2 if ring < 6 else 1 if ring < 7 else 0
 
-for x,y,z,s in [(-2.18,-.84,.25,.48),(-2.48,-.49,.22,.30),(-1.94,-1.03,.35,.32),
-                (1.96,.82,.25,.46),(2.27,.75,.19,.27),(1.65,.97,.30,.29)]:
-    obj = sphere('Weathered basalt',(x,y,z),(s,s*.76,s*.62),random.choice(rock))
+def seat_on_sand(obj):
+    # Measure vertical clearance at the actual vertices, including scale and rotation.
+    bpy.context.view_layer.update()
+    down = Vector((0, 0, -1))
+    clearances = []
+    for vertex in obj.data.vertices:
+        point = obj.matrix_world @ vertex.co
+        hit, surface, _, _ = beach.ray_cast(Vector((point.x, point.y, 2)), down)
+        if not hit:
+            raise ValueError(f'{obj.name} extends beyond the sandbank')
+        clearances.append(point.z - surface.z)
+    lowest, highest = min(clearances), max(clearances)
+    # Embed the lower third while leaving the top visible.
+    obj.location.z -= lowest + (highest - lowest) / 3
+
+for x,y,s in [(-2.18,-.84,.48),(-2.48,-.49,.30),(-1.94,-1.03,.32),
+              (1.96,.82,.46),(2.27,.75,.27),(1.65,.97,.29)]:
+    obj = sphere('Weathered basalt',(x,y,0),(s,s*.76,s*.62),random.choice(rock))
     obj.rotation_euler = (random.random(),random.random(),random.random()*6)
+    seat_on_sand(obj)
 
 # Blender Y maps to negative Z in glTF.
 trunk = bpy.data.objects.new('Palm', None)
@@ -152,12 +168,9 @@ for i in range(70):
     a = random.random()*math.tau
     r = random.uniform(.23,.82)
     x,y = 3.52*r*math.cos(a),2.64*r*math.sin(a)
-    for (r1,z1),(r2,z2) in zip(rings,rings[1:]):
-        if r1 <= r <= r2:
-            z = z1+(z2-z1)*(r-r1)/(r2-r1)
-            break
     s = random.uniform(.018,.059)
-    sphere('Sand grain',(x,y,z+.035),(s,s*.81,s*.48),random.choice(sand[:3]),1)
+    obj = sphere('Sand grain',(x,y,0),(s,s*.81,s*.48),random.choice(sand[:3]),1)
+    seat_on_sand(obj)
 
 bpy.ops.wm.save_as_mainfile(filepath=str(ROOT/'art/island.blend'))
 bpy.ops.export_scene.gltf(filepath=str(ROOT/'public/models/island.glb'), export_format='GLB')

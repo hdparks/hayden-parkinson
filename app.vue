@@ -107,7 +107,7 @@ body { margin: 0; }
   font-family: "Baskerville", "Times New Roman", serif;
   font-weight: 400;
   font-size: clamp(66px, 8.5vw, 148px);
-  line-height: .82;
+  line-height: .96;
   letter-spacing: -.062em;
   margin: 0;
 }

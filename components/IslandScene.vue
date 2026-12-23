@@ -307,12 +307,14 @@ onBeforeUnmount(() => dispose?.())
   cursor: pointer;
 }
 .message-reader {
+  --page-width: min(88vw, 540px, 66svh);
   position: fixed;
   inset: 0;
-  width: min(88vw, 540px, 66svh);
+  width: var(--page-width);
+  /* WebKit can collapse a dialog with only absolutely positioned children. */
+  height: calc(var(--page-width) * 1.25);
   max-width: none;
   max-height: none;
-  aspect-ratio: 4 / 5;
   margin: auto;
   padding: 0;
   overflow: visible;

@@ -345,7 +345,7 @@ onBeforeUnmount(() => dispose?.())
   padding: 6% 3%;
   overflow: auto;
   overscroll-behavior: contain;
-  font: 4.6cqw/1.55 Georgia, serif;
+  font: max(13px, calc(4.6cqw - 2pt))/1.55 Georgia, serif;
 }
 .message-pending { visibility: hidden; }
 .message-label {
